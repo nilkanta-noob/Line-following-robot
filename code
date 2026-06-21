@@ -1,0 +1,171 @@
+#define NUM_SENSORS 8
+
+int sensorPins[NUM_SENSORS] = {36, 39, 34, 35, 32, 33, 25, 26};
+
+// Left Motor
+#define BIN1 21
+#define BIN2 22
+#define PWMB 23
+
+// Right Motor
+#define AIN1 13
+#define AIN2 14
+#define PWMA 27
+
+#define PWM_FREQ 20000
+#define PWM_RES 8
+
+#define BLACK_THRESHOLD 800
+
+int baseSpeed = 180;
+int turnSpeed = 180;
+
+float Kp = 18.0;
+float Kd = 35.0;
+
+float lastError = 0;
+
+int lastDir = 1;   // -1 = left, +1 = right
+
+void setup() {
+Serial.begin(115200);
+
+pinMode(BIN1, OUTPUT);
+pinMode(BIN2, OUTPUT);
+pinMode(AIN1, OUTPUT);
+pinMode(AIN2, OUTPUT);
+
+ledcAttach(PWMB, PWM_FREQ, PWM_RES);
+ledcAttach(PWMA, PWM_FREQ, PWM_RES);
+
+stopMotors();
+delay(1000);
+}
+
+void loop() {
+
+int sensors[NUM_SENSORS];
+int count = 0;
+int sum = 0;
+
+for (int i = 0; i < NUM_SENSORS; i++) {
+sensors[i] = (analogRead(sensorPins[i]) > BLACK_THRESHOLD);
+
+```
+if (sensors[i]) {
+  sum += i;
+  count++;
+}
+```
+
+}
+
+// ---------- LINE LOST ----------
+if (count == 0) {
+if (lastDir < 0)
+pivotLeft();
+else
+pivotRight();
+
+```
+return;
+```
+
+}
+
+// ---------- LEFT 90 ----------
+if (sensors[0] && sensors[1] && sensors[2] &&
+!sensors[5] && !sensors[6] && !sensors[7]) {
+
+```
+pivotLeft();
+lastDir = -1;
+return;
+```
+
+}
+
+// ---------- RIGHT 90 ----------
+if (sensors[5] && sensors[6] && sensors[7] &&
+!sensors[0] && !sensors[1] && !sensors[2]) {
+
+```
+pivotRight();
+lastDir = 1;
+return;
+```
+
+}
+
+// ---------- POSITION ----------
+float position = (float)sum / count;
+float error = position - 3.5;
+
+float derivative = error - lastError;
+
+int correction =
+(Kp * error) +
+(Kd * derivative);
+
+lastError = error;
+
+int leftPWM = baseSpeed + correction;
+int rightPWM = baseSpeed - correction;
+
+leftPWM = constrain(leftPWM, 0, 255);
+rightPWM = constrain(rightPWM, 0, 255);
+
+moveForward(leftPWM, rightPWM);
+
+lastDir = (error < 0) ? -1 : 1;
+
+delay(5);
+}
+
+void moveForward(int leftPWM, int rightPWM) {
+
+digitalWrite(BIN1, HIGH);
+digitalWrite(BIN2, LOW);
+
+digitalWrite(AIN1, HIGH);
+digitalWrite(AIN2, LOW);
+
+ledcWrite(PWMB, leftPWM);
+ledcWrite(PWMA, rightPWM);
+}
+
+void pivotLeft() {
+
+digitalWrite(BIN1, LOW);
+digitalWrite(BIN2, HIGH);
+
+digitalWrite(AIN1, HIGH);
+digitalWrite(AIN2, LOW);
+
+ledcWrite(PWMB, turnSpeed);
+ledcWrite(PWMA, turnSpeed);
+}
+
+void pivotRight() {
+
+digitalWrite(BIN1, HIGH);
+digitalWrite(BIN2, LOW);
+
+digitalWrite(AIN1, LOW);
+digitalWrite(AIN2, HIGH);
+
+ledcWrite(PWMB, turnSpeed);
+ledcWrite(PWMA, turnSpeed);
+}
+
+void stopMotors() {
+
+ledcWrite(PWMB, 0);
+ledcWrite(PWMA, 0);
+
+digitalWrite(BIN1, LOW);
+digitalWrite(BIN2, LOW);
+
+digitalWrite(AIN1, LOW);
+digitalWrite(AIN2, LOW);
+}
